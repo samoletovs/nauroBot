@@ -77,7 +77,7 @@ class FailureFeedbackTests(unittest.IsolatedAsyncioTestCase):
                     payload = json.loads(requests[1].content)
                     self.assertEqual(set(payload), {"chat_id", "text"})
                     self.assertEqual(payload["chat_id"], 42)
-                    self.assertIn("couldn't", payload["text"])
+                    self.assertIn("could not", payload["text"])
                     self.assertIn(
                         "send" if operation == "send_message" else "update",
                         payload["text"],

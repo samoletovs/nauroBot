@@ -93,7 +93,7 @@ class Telegram:
             log.exception("sendMessage failed")
             await self._notify_failure(
                 chat_id,
-                "Sorry, I couldn't send a message. Check the conversation before trying again.",
+                "Sorry, I could not send a message. Check the conversation before you try again.",
             )
             return None
 
@@ -114,6 +114,6 @@ class Telegram:
             log.exception("editMessageReplyMarkup failed")
             await self._notify_failure(
                 chat_id,
-                "Sorry, I couldn't update the message buttons. "
-                "They may be out of date; check GitHub before tapping again.",
+                "Sorry, I could not update the message buttons. "
+                "They can be out of date. Check GitHub before you tap again.",
             )
