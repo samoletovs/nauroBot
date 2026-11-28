@@ -71,7 +71,7 @@ async def _approve(
     await gh.remove_label(repo, num, LABEL_NEEDS_APPROVAL)
     await gh.add_labels(repo, num, [LABEL_APPROVED])
     assigned = await gh.assign_copilot(repo, num)
-    note = "🛠️ Building — Copilot assigned." if assigned else "Approved (assign Copilot manually)."
+    note = "🛠️ Build started. Copilot is assigned." if assigned else "Approved (assign Copilot manually)."
     await gh.comment(repo, num, f"Approved via Telegram. {note}")
     await tg.answer_callback(callback_id, "Building ✅" if assigned else "Approved ✅")
     if message_id is not None:
@@ -94,8 +94,8 @@ async def _decline(
     # attributed back to the issue by _handle_reply and fed to the generator.
     await tg.send_message(
         chat_id,
-        f"Noted — declined. Reply to this message with a reason and I'll teach the idea "
-        f"generator to avoid it.\n\narf:{repo}:{num}",
+        f"Noted. The idea is declined. Reply to this message with a reason. "
+        f"I will use it to teach the idea generator.\n\narf:{repo}:{num}",
         reply_to_message_id=message_id,
     )
     return {"ok": True, "action": "declined", "repo": repo, "num": num}
@@ -147,11 +147,11 @@ async def _approve_pr(
         guidance = {
             "failing": (
                 "CI is red",
-                "Fix the failure and push; the card stays live. Tap ✅ again once it is green.",
+                "Fix the failure and push the fix. The card stays live. When CI is green, tap ✅ again.",
             ),
             "pending": (
                 "CI is still running",
-                "Give it a minute, then tap ✅ again.",
+                "Wait one minute, then tap ✅ again.",
             ),
             "none": (
                 "this PR has no CI checks at all",
@@ -166,7 +166,7 @@ async def _approve_pr(
             ),
             "unknown": (
                 "I could not read the CI status",
-                "Treating that as not-green on purpose. Check the PR on GitHub.",
+                "I treat that as not green on purpose. Check the PR on GitHub.",
             ),
         }
         reason, next_step = guidance.get(
@@ -223,9 +223,9 @@ async def _approve_pr(
     await tg.answer_callback(callback_id, "Approved — not mergeable yet")
     await tg.send_message(
         chat_id,
-        f"👍 Approved {repo}#{num}, but GitHub won't merge it yet:\n{detail}\n\n"
-        f"Tap ✅ again once CI is green — if new commits landed, the next tap re-checks "
-        f"them.\n\narfpr:{repo}:{num}",
+        f"👍 Approved {repo}#{num}, but GitHub does not merge it yet:\n{detail}\n\n"
+        f"When CI is green, tap ✅ again. If new commits arrived, the next tap checks "
+        f"them again.\n\narfpr:{repo}:{num}",
         reply_to_message_id=message_id,
     )
     return {
