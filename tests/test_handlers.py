@@ -3,7 +3,7 @@ import json
 import os
 import sys
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import httpx
 
@@ -54,7 +54,8 @@ class HandleCallbackTests(unittest.IsolatedAsyncioTestCase):
         result = await handle_update(_callback_update("arf:era:12:y"), self.tg, self.gh, "42")
         self.assertEqual(result["action"], "approved")
         self.assertTrue(result["assigned"])
-        self.gh.remove_label.assert_awaited_once_with("era", 12, "needs-approval")
+        self.assertEqual(self.gh.remove_label.await_args_list,
+                         [call("era", 12, "needs-approval"), call("era", 12, "needs-info")])
         self.gh.add_labels.assert_awaited_once_with("era", 12, ["approved"])
         self.gh.assign_copilot.assert_awaited_once_with("era", 12)
         self.gh.close_issue.assert_not_awaited()

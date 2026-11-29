@@ -33,3 +33,7 @@ LABEL_NEEDS_APPROVAL: str = "needs-approval"
 LABEL_APPROVED: str = "approved"
 LABEL_DECLINED: str = "declined"
 LABEL_PARKED: str = "parked"
+# AI triage adds this when it has a question about an idea. A 👍 is the owner's
+# answer, so approving clears it; left behind, it hides the build from the
+# governance "building" notification, which skips needs-info issues.
+LABEL_NEEDS_INFO: str = "needs-info"

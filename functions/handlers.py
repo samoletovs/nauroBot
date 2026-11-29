@@ -5,7 +5,7 @@ Telegram card with ``[👍 Build] [👎 Not now]``. The button carries ``arf:<re
 and the card text carries the same ``arf:<repo>:<num>`` token so a text *reply* to the card
 can be attributed back to the issue.
 
-- 👍 → drop ``needs-approval``, add ``approved``, assign the Copilot agent → build starts.
+- 👍 → drop ``needs-approval`` and any triage ``needs-info``, add ``approved``, assign the Copilot agent → build starts.
 - 🅿️ → drop ``needs-approval``, add ``parked``, keep the issue open as a stepping-stone.
 - 👎 → drop ``needs-approval``, add ``declined``, close the issue, invite a reason.
 - reply to a card → logged as a feedback comment on the issue. autoRefine reads the reasons
@@ -22,7 +22,9 @@ from typing import Any, Optional
 
 import httpx
 
-from config import LABEL_APPROVED, LABEL_DECLINED, LABEL_NEEDS_APPROVAL, LABEL_PARKED
+from config import (
+    LABEL_APPROVED, LABEL_DECLINED, LABEL_NEEDS_APPROVAL, LABEL_NEEDS_INFO, LABEL_PARKED,
+)
 from github_ops import GitHub, GitHubError
 from telegram import Telegram
 
@@ -69,6 +71,7 @@ async def _approve(
     message_id: Optional[int],
 ) -> dict[str, Any]:
     await gh.remove_label(repo, num, LABEL_NEEDS_APPROVAL)
+    await gh.remove_label(repo, num, LABEL_NEEDS_INFO)
     await gh.add_labels(repo, num, [LABEL_APPROVED])
     assigned = await gh.assign_copilot(repo, num)
     note = "🛠️ Build started. Copilot is assigned." if assigned else "Approved (assign Copilot manually)."
