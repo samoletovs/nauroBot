@@ -154,6 +154,7 @@ class ContactFindingsTests(unittest.TestCase):
             ("call 29  123  456", "a phone number"),
             ("call 2912\n3456", "a phone number"),
             ("call 2012 3456", "a phone number"),
+            ("call 29123456-67123456", "a phone number"),
             ("office 67123456", "a phone number"),
             ("https://wa.me/37129123456", "a phone number"),
             ("Lithuanian owner +370 612 34567", "a phone number"),
