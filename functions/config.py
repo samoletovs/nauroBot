@@ -20,11 +20,17 @@ ALLOWED_CHAT_ID: str = os.getenv("NAURO_CHAT_ID", "")
 
 # User PAT (classic, ``repo`` scope) used to relabel/close/comment issues and assign the
 # Copilot coding agent cross-repo. A user token is required — the Actions installation
-# token cannot add the Copilot bot via ``replaceActorsForAssignable``.
+# token cannot add the Copilot bot via ``replaceActorsForAssignable``. ``/evaluate`` uses
+# it to open issues in ``KIOSK_REPO``, so it also needs Issues: write on that repo.
 GITHUB_TOKEN: str = os.getenv("GH_ASSIGN_PAT", "")
 
 # Owner for all NauroLabs project repos.
 GITHUB_OWNER: str = os.getenv("NAURO_GITHUB_OWNER", "samoletovs")
+
+# ``owner/name`` of the repo where ``/evaluate`` opens "Evaluate" issues for the kiosk
+# queue. Checked where it is used: a value that is not a repo slug fails the command
+# closed, with an error in the log, and leaves every other flow running.
+KIOSK_REPO: str = os.getenv("KIOSK_REPO", "samoletovs/kiosk")
 
 # Labels that model the idea lifecycle. autoRefine files ideas as ``needs-approval``;
 # a 👍 moves them to ``approved`` (and assigns Copilot), a 👎 to ``declined``, and a

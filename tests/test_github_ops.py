@@ -8,7 +8,7 @@ import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "functions"))
 
-from github_ops import GitHub, GitHubError  # noqa: E402
+from github_ops import CreatedIssue, GitHub, GitHubError  # noqa: E402
 
 
 def _contexts(*checks):
@@ -222,6 +222,102 @@ class PrOpsTests(unittest.IsolatedAsyncioTestCase):
             gh = GitHub("tok", "samoletovs", client)
             await gh.close_pr("era", 12)
         self.assertEqual(seen["body"], {"state": "closed"})
+
+
+class CreateIssueTests(unittest.IsolatedAsyncioTestCase):
+    """``create_issue`` opens the /evaluate issue in a full ``owner/name`` repo."""
+
+    async def _create(self, response, repo_slug="samoletovs/kiosk"):
+        requests = []
+
+        def handler(request):
+            requests.append(request)
+            if isinstance(response, Exception):
+                raise response
+            return response
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            gh = GitHub("SECRET-TOKEN-VALUE", "other-owner", client)
+            result = await gh.create_issue(repo_slug, "Evaluate: x", "body", ["kiosk:evaluate"])
+        return result, requests
+
+    async def test_posts_to_the_slug_and_returns_the_receipt(self):
+        issue, requests = await self._create(httpx.Response(201, json={
+            "number": 7, "html_url": "https://github.com/samoletovs/kiosk/issues/7",
+            "labels": [{"name": "kiosk:evaluate"}, {"id": 1}, "kiosk:bad"],
+        }))
+        self.assertEqual(issue, CreatedIssue(
+            7, "https://github.com/samoletovs/kiosk/issues/7", ("kiosk:evaluate",)
+        ))
+        self.assertEqual(len(requests), 1)
+        # The slug's owner, not the client's default owner.
+        self.assertEqual(requests[0].url.path, "/repos/samoletovs/kiosk/issues")
+        self.assertEqual(requests[0].headers["Authorization"], "Bearer SECRET-TOKEN-VALUE")
+        self.assertEqual(json.loads(requests[0].content), {
+            "title": "Evaluate: x", "body": "body", "labels": ["kiosk:evaluate"],
+        })
+
+    async def test_a_receipt_without_labels_reads_as_no_labels(self):
+        issue, _ = await self._create(httpx.Response(201, json={
+            "number": 7, "html_url": "https://github.com/samoletovs/kiosk/issues/7",
+        }))
+        self.assertEqual(issue.labels, ())
+
+    async def test_failures_raise_a_safe_logged_error(self):
+        request = httpx.Request("POST", "https://api.github.com/repos/samoletovs/kiosk/issues")
+        for response in (
+            httpx.Response(401, text="private response"),
+            httpx.Response(403, text="private response"),
+            httpx.Response(410, text="private response"),
+            httpx.Response(500, text="private response"),
+            httpx.ReadTimeout("private response", request=request),
+        ):
+            with self.subTest(response=response):
+                with (
+                    self.assertLogs("naurobot.github", level="ERROR") as logs,
+                    self.assertRaises(GitHubError) as caught,
+                ):
+                    await self._create(response)
+                self.assertIn("/repos/samoletovs/kiosk/issues", str(caught.exception))
+                for text in (str(caught.exception), "\n".join(logs.output)):
+                    self.assertNotIn("private response", text)
+                    self.assertNotIn("SECRET-TOKEN-VALUE", text)
+
+    async def test_a_receipt_without_number_or_url_is_an_error(self):
+        url = "https://github.com/samoletovs/kiosk/issues/7"
+        for response in (
+            httpx.Response(201, text="not JSON"),
+            httpx.Response(201, json=[]),
+            httpx.Response(201, json={"html_url": url}),
+            httpx.Response(201, json={"number": True, "html_url": url}),
+            httpx.Response(201, json={"number": 7, "html_url": "javascript:alert(1)"}),
+            httpx.Response(201, json={"number": 7}),
+        ):
+            with (
+                self.subTest(response=response),
+                self.assertLogs("naurobot.github", level="ERROR"),
+                self.assertRaisesRegex(GitHubError, "issue create returned"),
+            ):
+                await self._create(response)
+
+    async def test_a_slug_that_is_not_owner_name_sends_nothing(self):
+        requests = []
+
+        def handler(request):
+            requests.append(request)
+            return httpx.Response(201, json={})
+
+        slugs = ("kiosk", "samoletovs/kiosk/issues", "samoletovs/..", "../kiosk", "", "a b/c")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            gh = GitHub("tok", "samoletovs", client)
+            for slug in slugs:
+                with (
+                    self.subTest(slug=slug),
+                    self.assertLogs("naurobot.github", level="ERROR"),
+                    self.assertRaisesRegex(GitHubError, "owner/name"),
+                ):
+                    await gh.create_issue(slug, "Evaluate: x", "body", [])
+        self.assertEqual(requests, [])
 
 
 class ChecksStateTests(unittest.IsolatedAsyncioTestCase):

@@ -32,6 +32,32 @@ Proposed by autoRefine for samoletovs/era
 No database — the **GitHub issue is the shared state**. nauroBot (always-on) and autoRefine
 (CI batch) both speak GitHub issues, so the loop needs no shared storage.
 
+Its second job is **kiosk intake**. kiosk evaluates business ideas and businesses for sale,
+and its queue is GitHub issues. `/evaluate` adds a free-text idea to that queue from a phone:
+
+```
+/evaluate <idea, may contain one https link> [screen|deep|plan] [build|acquire]
+```
+
+- **link** is the first `https://` URL, and **idea** is the rest of the text.
+- **depth** is `screen` (the default), `deep` or `plan`. **kind** is `build` or `acquire`.
+  Both are words anywhere in the text. The first of each wins, and all of them are taken out
+  of the idea. Without a kind word, an ss.lv or ss.com `/business` link or a sale word
+  (`pārdod`, `pārdošana`, `продам`, `продаётся`, `продается`, `for sale`, `selling`) makes it
+  `acquire`. Anything else is `build`.
+- The bot opens an `Evaluate: <idea or link>` issue in `KIOSK_REPO` with the labels
+  `kiosk:evaluate` and `kiosk:<depth>`. The body is the markdown that kiosk's `evaluate.yml`
+  issue form produces, so the `kiosk-evaluate` skill reads it like a form submission. The
+  reply gives the issue link, the kind and depth, and the next step: `/kiosk-evaluate queue`
+  in the Copilot app.
+- **Contacts are refused, not filed.** If the text holds an e-mail address, a phone number
+  (Latvian formats, or a `+` and at least 8 digits), a company registration code or a
+  personal code, no issue is opened and the reply asks for the text again without them.
+  Seller contacts belong in the private vault. Dates, year ranges and amounts with comma
+  separators do not trigger it.
+- `/evaluate` with no idea or link replies with the usage line. Like every other action, it
+  works only from `NAURO_CHAT_ID`.
+
 ## How it works
 
 ```
@@ -86,9 +112,10 @@ All config is Function App settings (see [.env.example](.env.example)):
 |---|---|
 | `NAURO_BOT_TOKEN` | Ops bot token (shared with autoRefine) |
 | `TELEGRAM_WEBHOOK_SECRET` | Secret token verified on every request |
-| `GH_ASSIGN_PAT` | User PAT (`repo` scope) — labels/closes issues + assigns Copilot |
+| `GH_ASSIGN_PAT` | User PAT (`repo` scope) — labels/closes issues + assigns Copilot, and opens `/evaluate` issues (needs Issues: write on `KIOSK_REPO`) |
 | `NAURO_CHAT_ID` | The only chat allowed to drive the bot |
 | `NAURO_GITHUB_OWNER` | `samoletovs` |
+| `KIOSK_REPO` | Optional. `owner/name` that receives `/evaluate` issues. Default `samoletovs/kiosk` |
 
 ## Deploy
 

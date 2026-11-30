@@ -19,13 +19,20 @@ Turn a phone tap into lab action, and turn a decline into learning.
   one-line reason.
 - **Reply to a card** → logged as a feedback comment on the issue. autoRefine reads the
   reasons on declined ideas and feeds them into its generator so it proposes differently.
+- **`/evaluate <idea or link>`** → open an `Evaluate:` issue in the kiosk queue
+  (`KIOSK_REPO`, labels `kiosk:evaluate` + `kiosk:<depth>`) whose body is exactly what
+  kiosk's `evaluate.yml` issue form produces. Text that holds a seller contact or an ID code
+  is refused, never filed: the kiosk repo must not receive them.
 
 ## Architecture
 
 - `functions/function_app.py` — the single `POST /api/telegram` webhook. Verifies the
   Telegram secret-token header, then routes to `handlers.handle_update`.
-- `functions/handlers.py` — routing + business logic (approve / decline / reason).
-- `functions/github_ops.py` — REST labelling/closing/commenting + the GraphQL Copilot assign.
+- `functions/handlers.py` — routing + business logic (approve / decline / reason / evaluate).
+- `functions/kiosk_evaluate.py` — pure `/evaluate` logic: parsing, the contact check, and
+  the kiosk issue title, labels and body.
+- `functions/github_ops.py` — REST labelling/closing/commenting/issue creation + the GraphQL
+  Copilot assign.
 - `functions/telegram.py` — minimal async Telegram Bot API client.
 - `functions/config.py` — env-driven config (all secrets are Function App settings).
 
