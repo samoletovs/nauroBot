@@ -55,8 +55,9 @@ and its queue is GitHub issues. `/evaluate` adds a free-text idea to that queue 
   personal code, no issue is opened and the reply asks for the text again without them.
   Seller contacts belong in the private vault. Dates, year ranges and amounts with comma
   separators do not trigger it.
-- `/evaluate` with no idea or link replies with the usage line. Like every other action, it
-  works only from `NAURO_CHAT_ID`.
+- `/evaluate` with no idea or link replies with the usage line. It works only from
+  `NAURO_CHAT_ID`, and is **off while that setting is empty**: card actions need a card the
+  bot posted, but any chat can send a command.
 
 ## How it works
 

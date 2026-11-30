@@ -313,6 +313,11 @@ async def _handle_evaluate(
     what matched is logged. Only the kinds of data found are named, in the log and reply.
     """
     chat_id = (message.get("chat") or {}).get("id")
+    # A card action needs a card the bot posted, but any chat can send a command, and this
+    # one writes to another repo. So it needs an allow-list: an empty one is not "any chat".
+    if not allowed_chat:
+        log.warning("evaluate refused: NAURO_CHAT_ID is not set, so /evaluate is off")
+        return {"ok": False, "error": "unauthorised"}
     if not _authorised(chat_id, allowed_chat):
         return {"ok": False, "error": "unauthorised"}
     message_id = message.get("message_id")

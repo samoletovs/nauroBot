@@ -528,6 +528,17 @@ class EvaluateCommandTests(unittest.IsolatedAsyncioTestCase):
         self.gh.create_issue.assert_not_awaited()
         self.tg.send_message.assert_not_awaited()
 
+    async def test_is_off_for_every_chat_without_an_allow_list(self):
+        # Card actions allow any chat when NAURO_CHAT_ID is empty, because they need a card
+        # the bot posted. A command needs no card, so /evaluate stays closed instead.
+        result = await handle_update(
+            _evaluate_update(f"/evaluate {SS_AD}", chat_id=123), self.tg, self.gh, "",
+            kiosk_repo="samoletovs/kiosk",
+        )
+        self.assertEqual(result, {"ok": False, "error": "unauthorised"})
+        self.gh.create_issue.assert_not_awaited()
+        self.tg.send_message.assert_not_awaited()
+
     async def test_empty_input_gets_the_one_line_usage_reply(self):
         for text in ("/evaluate", "/evaluate   ", "/evaluate deep acquire"):
             with self.subTest(text=text):

@@ -44,7 +44,8 @@ GitHub issues, so neither needs access to the other's storage. There is no datab
 - Python: type hints, `logging` (never `print`), imports ordered stdlib → third-party → local.
 - The webhook always returns **200** — a non-200 makes Telegram retry-storm on a handler bug.
 - Auth is the **secret-token header** (Telegram can't send a Function key). Only the
-  allow-listed `NAURO_CHAT_ID` is honoured.
+  allow-listed `NAURO_CHAT_ID` is honoured. A command (`/evaluate`) needs no card, so it is
+  refused outright while `NAURO_CHAT_ID` is empty.
 - Assigning the Copilot agent needs a **user PAT** (`GH_ASSIGN_PAT`), not the Actions
   installation token — the latter cannot add the Copilot bot as an actor.
 
