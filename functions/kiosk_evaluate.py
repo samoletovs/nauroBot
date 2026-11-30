@@ -90,10 +90,10 @@ _CONTACTS: tuple[tuple[str, re.Pattern[str]], ...] = (
             r"[26]\d{3}\s+\d{4}(?!\d|[-–—]\d)"
         ),
     ),
-    # A company registration code: 11 digits that start with 4 or 5 (also inside a VAT
-    # number such as LV40003123456).
+    # A company registration code: 11 digits that start with 4 or 5, also inside a VAT
+    # number ("LV" and the code).
     ("a registration code", re.compile(r"(?<!\d)[45]\d{10}(?!\d)")),
-    # A personal code: "010190-12345", or the same 11 digits without the hyphen. A
+    # A personal code: "######-#####", or the same 11 digits without the hyphen. A
     # personal code starts with a day (01-31) or with 32, never with 371.
     ("a personal code", re.compile(r"(?<!\d)\d{6}-\d{5}(?!\d)")),
     ("a personal code", re.compile(r"(?<!\d)(?!371)[0-3]\d{10}(?!\d)")),
