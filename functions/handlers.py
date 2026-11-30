@@ -10,6 +10,8 @@ can be attributed back to the issue.
 - 👎 → drop ``needs-approval``, add ``declined``, close the issue, invite a reason.
 - reply to a card → logged as a feedback comment on the issue. autoRefine reads the reasons
   on declined ideas and feeds them back into the generator so it proposes differently.
+- ``/evaluate <idea or link>`` → an "Evaluate" issue in the kiosk queue (``KIOSK_REPO``).
+  Text with a seller contact or an ID code is refused. See ``kiosk_evaluate``.
 
 The GitHub issue is the shared bus: both nauroBot and the (CI-only) autoRefine job speak it,
 so neither needs access to the other's storage.
@@ -22,10 +24,12 @@ from typing import Any, Optional
 
 import httpx
 
+import kiosk_evaluate
 from config import (
-    LABEL_APPROVED, LABEL_DECLINED, LABEL_NEEDS_APPROVAL, LABEL_NEEDS_INFO, LABEL_PARKED,
+    KIOSK_REPO, LABEL_APPROVED, LABEL_DECLINED, LABEL_NEEDS_APPROVAL, LABEL_NEEDS_INFO,
+    LABEL_PARKED,
 )
-from github_ops import GitHub, GitHubError
+from github_ops import GitHub, GitHubError, is_repo_slug
 from telegram import Telegram
 
 log = logging.getLogger("naurobot.handlers")
@@ -296,14 +300,82 @@ async def _handle_reply(
     return {"ok": True, "action": "reason", "repo": repo, "num": num}
 
 
-async def handle_update(
-    update: dict[str, Any], tg: Telegram, gh: GitHub, allowed_chat: str = ""
+async def _handle_evaluate(
+    message: dict[str, Any], text: str, tg: Telegram, gh: GitHub, allowed_chat: str,
+    kiosk_repo: str,
 ) -> dict[str, Any]:
-    """Route one Telegram update to the idea feedback handlers."""
+    """``/evaluate <idea or link>`` → an "Evaluate" issue in the kiosk queue.
+
+    The privacy check runs on the raw text and on the exact title and body that would be
+    sent, and a match stops the request: seller contacts must never reach the kiosk repo.
+    Parsing folds whitespace, so a number that hides behind a non-breaking space or a line
+    break in the message is still caught in what GitHub would store. Neither the text nor
+    what matched is logged. Only the kinds of data found are named, in the log and reply.
+    """
+    chat_id = (message.get("chat") or {}).get("id")
+    # A card action needs a card the bot posted, but any chat can send a command, and this
+    # one writes to another repo. So it needs an allow-list: an empty one is not "any chat".
+    if not allowed_chat:
+        log.warning("evaluate refused: NAURO_CHAT_ID is not set, so /evaluate is off")
+        return {"ok": False, "error": "unauthorised"}
+    if not _authorised(chat_id, allowed_chat):
+        return {"ok": False, "error": "unauthorised"}
+    message_id = message.get("message_id")
+
+    async def reply(answer: str) -> None:
+        await tg.send_message(chat_id, answer, reply_to_message_id=message_id)
+
+    request = kiosk_evaluate.parse(text)
+    title = kiosk_evaluate.issue_title(request)
+    body = kiosk_evaluate.issue_body(request)
+    found = kiosk_evaluate.contact_findings(text, title, body)
+    if found:
+        log.info("evaluate refused: the text holds %s", ", ".join(found))
+        await reply(kiosk_evaluate.refusal_reply(found))
+        return {"ok": True, "action": "evaluate_refused", "found": found}
+    if not request.link and not request.idea:
+        await reply(kiosk_evaluate.USAGE)
+        return {"ok": True, "action": "evaluate_usage"}
+    if not is_repo_slug(kiosk_repo):
+        log.error("KIOSK_REPO is not an owner/name repo slug")
+        await reply(kiosk_evaluate.CONFIG_FAILURE)
+        return {"ok": False, "error": "config"}
+    labels = kiosk_evaluate.issue_labels(request)
+    try:
+        issue = await gh.create_issue(kiosk_repo, title, body, labels)
+    except GitHubError as exc:
+        # A timeout cannot prove that GitHub did not open the issue, so the reply asks the
+        # human to look before sending the idea again.
+        await reply(kiosk_evaluate.FAILURE)
+        return {"ok": False, "error": "github_api", "detail": str(exc)}
+    missing = [label for label in labels if label not in issue.labels]
+    if missing:
+        log.warning("evaluate: %s#%s lacks labels %s", kiosk_repo, issue.number, missing)
+    else:
+        log.info("evaluate: opened %s#%s", kiosk_repo, issue.number)
+    await reply(kiosk_evaluate.created_reply(issue.number, issue.url, request, missing))
+    return {
+        "ok": True, "action": "evaluate", "repo": kiosk_repo, "num": issue.number,
+        "kind": request.kind, "depth": request.depth, "missing_labels": missing,
+    }
+
+
+async def handle_update(
+    update: dict[str, Any], tg: Telegram, gh: GitHub, allowed_chat: str = "",
+    kiosk_repo: str = KIOSK_REPO,
+) -> dict[str, Any]:
+    """Route one Telegram update to the idea feedback or ``/evaluate`` handlers."""
     try:
         if "callback_query" in update:
             return await _handle_callback(update["callback_query"], tg, gh, allowed_chat)
         message = update.get("message") or {}
+        # A command wins over the reply flow, so "/evaluate …" sent as a reply to a card
+        # is a new request, not feedback on that card.
+        evaluate_text = kiosk_evaluate.command_text(message.get("text"))
+        if evaluate_text is not None:
+            return await _handle_evaluate(
+                message, evaluate_text, tg, gh, allowed_chat, kiosk_repo
+            )
         if message.get("reply_to_message"):
             return await _handle_reply(message, tg, gh, allowed_chat)
         return {"ok": True, "action": "ignored"}

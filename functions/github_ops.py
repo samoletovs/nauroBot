@@ -8,6 +8,7 @@ cannot assign the agent — a user token can, which is exactly why nauroBot hold
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, NamedTuple, Optional
 
 import httpx
@@ -18,6 +19,10 @@ _REST = "https://api.github.com"
 _GRAPHQL = "https://api.github.com/graphql"
 # The login the Copilot coding agent presents as an assignable actor.
 _COPILOT_LOGIN = "copilot-swe-agent"
+
+# ``owner/name`` as GitHub allows them. A slug from a setting becomes a URL path, so it is
+# checked first: "." and ".." are not repo names.
+_REPO_SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.\.?\Z)[A-Za-z0-9_.-]{1,100}")
 
 _SUGGESTED_ACTORS = """
 query($o:String!,$n:String!){
@@ -61,6 +66,11 @@ _ROLLUP_STATES = {
 }
 
 
+def is_repo_slug(value: str) -> bool:
+    """True for an ``owner/name`` repo slug that is safe to put in a REST path."""
+    return isinstance(value, str) and _REPO_SLUG.fullmatch(value) is not None
+
+
 def _succeeded_contexts(contexts: object) -> tuple[int | None, int, int]:
     """Return (checks that concluded SUCCESS, total, listed) from a rollup's contexts.
 
@@ -96,6 +106,18 @@ class ChecksState(NamedTuple):
     state: str
     detail: str
     sha: str = ""
+
+
+class CreatedIssue(NamedTuple):
+    """GitHub's receipt for a new issue, with the labels it really carries.
+
+    GitHub drops labels that the token may not set and still returns 201, so a caller
+    that depends on a label compares ``labels`` with what it asked for.
+    """
+
+    number: int
+    url: str
+    labels: tuple[str, ...]
 
 
 class GitHubError(httpx.HTTPError):
@@ -176,6 +198,43 @@ class GitHub:
             f"{_REST}/repos/{self._owner}/{repo}/issues/{num}",
             json={"state": "closed", "state_reason": state_reason},
         )
+
+    async def create_issue(
+        self, repo_slug: str, title: str, body: str, labels: list[str]
+    ) -> CreatedIssue:
+        """Open an issue in ``repo_slug`` and return GitHub's receipt.
+
+        Unlike the other methods, the repo is a full ``owner/name`` slug: the kiosk queue
+        is one setting (``KIOSK_REPO``) and its owner need not be ``NAURO_GITHUB_OWNER``.
+        No label is created here: the caller's labels must already exist in the repo.
+        A response without an issue number and URL is an error, because the caller
+        cannot tell the human where the issue is.
+        """
+        if not is_repo_slug(repo_slug):
+            raise self._error("issue create needs an owner/name repo")
+        resp = await self._request(
+            "POST",
+            f"{_REST}/repos/{repo_slug}/issues",
+            json={"title": title, "body": body, "labels": labels},
+        )
+        try:
+            data = resp.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise self._error("issue create returned an unexpected response")
+        number, url = data.get("number"), data.get("html_url")
+        if (
+            not isinstance(number, int) or isinstance(number, bool)
+            or not isinstance(url, str) or not url.startswith("https://")
+        ):
+            raise self._error("issue create returned no issue number or URL")
+        raw_labels = data.get("labels")
+        names = tuple(
+            label["name"] for label in raw_labels
+            if isinstance(label, dict) and isinstance(label.get("name"), str)
+        ) if isinstance(raw_labels, list) else ()
+        return CreatedIssue(number, url, names)
 
     async def _graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
         resp = await self._request(
