@@ -153,6 +153,7 @@ class ContactFindingsTests(unittest.TestCase):
             ("call 2912\u202f3456", "a phone number"),
             ("call 29  123  456", "a phone number"),
             ("call 2912\n3456", "a phone number"),
+            ("call 2012 3456", "a phone number"),
             ("office 67123456", "a phone number"),
             ("https://wa.me/37129123456", "a phone number"),
             ("Lithuanian owner +370 612 34567", "a phone number"),
@@ -174,6 +175,10 @@ class ContactFindingsTests(unittest.TestCase):
             "Asking EUR 29,123,456 for everything",
             "Rent 1,200 a month, 12 staff",
             "Margin +12% on 2025, +1,250,000 turnover",
+            "Seasons:\n2023-2024\n2024-2025",
+            "Lease 2024-2029\n2025 revenue 120,000 EUR",
+            "Christmas stall 2025–2026\n2026-11-30 opening day",
+            "Founded 2012\n2025 revenue 90,000",
             SS_AD,
         ):
             with self.subTest(text=text):

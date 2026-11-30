@@ -75,11 +75,17 @@ _CONTACTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # 371 without the plus, as in a wa.me/37129123456 link.
     ("a phone number", re.compile(r"(?<!\d)371[26]\d{7}(?!\d)")),
     # A local mobile (2x) or landline (6x) number: "29123456", "29 123 456", "29-123-456"
-    # or "2912 3456", with any whitespace between the groups. Only these groupings, so
-    # that dates and year ranges do not match.
+    # or "2912 3456", with any whitespace between the groups. Only these groupings, and
+    # never a part of a date or a year range ("2026-11-30", "2025-2026") or two years
+    # ("2012 2025"). Those look the same once a message is folded onto one line.
     (
         "a phone number",
-        re.compile(r"(?<![\d+])[26]\d(?:\d{6}|[\s-]+\d{3}[\s-]+\d{3}|\d{2}\s+\d{4})(?!\d)"),
+        re.compile(
+            r"(?<![\d+])(?<!\d[-–—])"
+            r"(?!20\d\d\s+(?:19|20)\d\d(?!\d))"
+            r"[26]\d(?:\d{6}|[\s-]+\d{3}[\s-]+\d{3}|\d{2}\s+\d{4})"
+            r"(?!\d|[-–—]\d)"
+        ),
     ),
     # A company registration code: 11 digits that start with 4 or 5 (also inside a VAT
     # number such as LV40003123456).

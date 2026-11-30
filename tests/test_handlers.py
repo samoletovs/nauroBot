@@ -567,6 +567,22 @@ class EvaluateCommandTests(unittest.IsolatedAsyncioTestCase):
                 self.gh.create_issue.assert_not_awaited()
                 self.assertIn("did not make the issue", self._reply())
 
+    async def test_dates_and_year_ranges_pass_after_folding_and_removal(self):
+        # The title folds lines, and the body loses keywords and the link, so dates and
+        # year ranges that were apart in the message end up side by side.
+        for text in (
+            "/evaluate Ski rental shop\nSeasons:\n2023-2024\n2024-2025",
+            f"/evaluate Season 2025-2026 {SS_AD} 2026-11-30",
+            "/evaluate Actual 2024-2025 plan 2025-2026",
+            "/evaluate Bakery for sale, founded 2012\n2025 turnover EUR 1,250,000",
+        ):
+            with self.subTest(text=text):
+                self.tg.reset_mock()
+                self.gh.reset_mock()
+                result = await self._send(text)
+                self.assertEqual(result["action"], "evaluate")
+                self.gh.create_issue.assert_awaited_once()
+
     async def test_github_failure_replies_with_one_line_and_returns_an_error(self):
         self.gh.create_issue.side_effect = GitHubError(
             "GitHub API failed: POST /repos/samoletovs/kiosk/issues (HTTP 403)"
