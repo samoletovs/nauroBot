@@ -550,6 +550,23 @@ class EvaluateCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("29 123 456", reply)
         self.assertNotIn("seller@", reply)
 
+    async def test_contacts_that_parsing_would_reveal_are_refused(self):
+        # Parsing folds whitespace and drops keywords, so the check also reads the title
+        # and body that would be sent, not only the raw message.
+        for text in (
+            "/evaluate Bakery, owner 29\u00a0123\u00a0456",
+            "/evaluate Bakery, owner 2912\u202f3456",
+            "/evaluate Bakery, owner 2912\n3456",
+            "/evaluate Bakery, owner 2912 deep 3456",
+        ):
+            with self.subTest(text=text):
+                self.tg.reset_mock()
+                result = await self._send(text)
+                self.assertEqual(result["action"], "evaluate_refused")
+                self.assertEqual(result["found"], ["a phone number"])
+                self.gh.create_issue.assert_not_awaited()
+                self.assertIn("did not make the issue", self._reply())
+
     async def test_github_failure_replies_with_one_line_and_returns_an_error(self):
         self.gh.create_issue.side_effect = GitHubError(
             "GitHub API failed: POST /repos/samoletovs/kiosk/issues (HTTP 403)"

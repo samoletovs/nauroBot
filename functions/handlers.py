@@ -306,9 +306,11 @@ async def _handle_evaluate(
 ) -> dict[str, Any]:
     """``/evaluate <idea or link>`` → an "Evaluate" issue in the kiosk queue.
 
-    The privacy check runs on the raw text before anything else, and a match stops the
-    request: seller contacts must never reach the kiosk repo. Neither the text nor what
-    matched is logged. Only the kinds of data found are named, in the log and the reply.
+    The privacy check runs on the raw text and on the exact title and body that would be
+    sent, and a match stops the request: seller contacts must never reach the kiosk repo.
+    Parsing folds whitespace, so a number that hides behind a non-breaking space or a line
+    break in the message is still caught in what GitHub would store. Neither the text nor
+    what matched is logged. Only the kinds of data found are named, in the log and reply.
     """
     chat_id = (message.get("chat") or {}).get("id")
     if not _authorised(chat_id, allowed_chat):
@@ -318,12 +320,14 @@ async def _handle_evaluate(
     async def reply(answer: str) -> None:
         await tg.send_message(chat_id, answer, reply_to_message_id=message_id)
 
-    found = kiosk_evaluate.contact_findings(text)
+    request = kiosk_evaluate.parse(text)
+    title = kiosk_evaluate.issue_title(request)
+    body = kiosk_evaluate.issue_body(request)
+    found = kiosk_evaluate.contact_findings(text, title, body)
     if found:
         log.info("evaluate refused: the text holds %s", ", ".join(found))
         await reply(kiosk_evaluate.refusal_reply(found))
         return {"ok": True, "action": "evaluate_refused", "found": found}
-    request = kiosk_evaluate.parse(text)
     if not request.link and not request.idea:
         await reply(kiosk_evaluate.USAGE)
         return {"ok": True, "action": "evaluate_usage"}
@@ -333,10 +337,7 @@ async def _handle_evaluate(
         return {"ok": False, "error": "config"}
     labels = kiosk_evaluate.issue_labels(request)
     try:
-        issue = await gh.create_issue(
-            kiosk_repo, kiosk_evaluate.issue_title(request),
-            kiosk_evaluate.issue_body(request), labels,
-        )
+        issue = await gh.create_issue(kiosk_repo, title, body, labels)
     except GitHubError as exc:
         # A timeout cannot prove that GitHub did not open the issue, so the reply asks the
         # human to look before sending the idea again.
