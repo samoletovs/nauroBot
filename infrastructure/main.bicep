@@ -58,8 +58,9 @@ module monitoring '../../.github/infrastructure/modules/monitoring.bicep' = {
   }
 }
 
-// ── Storage (required by the Function App runtime; no app state lives here — the
-//    GitHub issue is the state store for the feedback loop) ──
+// ── Storage (required by the Function App runtime). The GitHub issue is the state store for
+//    the feedback loop; the only app data here is the `telegramupdates` table of handled
+//    Telegram update ids, which stops a redelivered update from being applied twice ──
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: 'st${projectName}${suffix}'
   location: location
@@ -92,6 +93,9 @@ var storageConnection = 'DefaultEndpointsProtocol=https;AccountName=${storage.na
 var declaredAppSettings = filter([
   { name: 'AzureWebJobsStorage', value: storageConnection }
   { name: 'DEPLOYMENT_STORAGE_CONNECTION_STRING', value: storageConnection }
+  // Table of handled update ids (functions/update_store.py). Declared separately so that
+  // moving AzureWebJobsStorage to identity-based auth does not silently drop deduplication.
+  { name: 'UPDATE_STORE_CONNECTION', value: storageConnection }
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: monitoring.outputs.connectionString }
   { name: 'NAURO_BOT_TOKEN', value: botToken }
   { name: 'TELEGRAM_WEBHOOK_SECRET', value: webhookSecret }

@@ -30,7 +30,9 @@ Proposed by autoRefine for samoletovs/era
   issue, where autoRefine reads it and proposes differently next time.
 
 No database — the **GitHub issue is the shared state**. nauroBot (always-on) and autoRefine
-(CI batch) both speak GitHub issues, so the loop needs no shared storage.
+(CI batch) both speak GitHub issues, so the loop needs no shared storage. The bot keeps
+one small record of its own: the ids of the Telegram updates it has handled (see
+[Redelivered updates](#redelivered-updates)).
 
 Its second job is **kiosk intake**. kiosk evaluates business ideas and businesses for sale,
 and its queue is GitHub issues. `/evaluate` adds a free-text idea to that queue from a phone:
@@ -84,7 +86,7 @@ python -m pip install -r functions/requirements.txt
 python -m unittest discover tests
 ```
 
-All tests are offline and mock Telegram and GitHub.
+All tests are offline and mock Telegram, GitHub and the update table.
 
 Failed Telegram message sends and button updates trigger one plain-text failure notice
 to the same chat, without exposing API details. This is best-effort: if Telegram also
@@ -116,6 +118,7 @@ All config is Function App settings (see [.env.example](.env.example)):
 | `NAURO_CHAT_ID` | **Required.** The only chat allowed to drive the bot |
 | `NAURO_GITHUB_OWNER` | `samoletovs` |
 | `KIOSK_REPO` | Optional. `owner/name` that receives `/evaluate` issues. Default `samoletovs/kiosk` |
+| `UPDATE_STORE_CONNECTION` | Optional. Storage connection string for the table of handled update ids. Default `AzureWebJobsStorage` |
 
 The webhook is anonymous, because Telegram cannot send a Function key, so it **fails
 closed**:
@@ -126,6 +129,20 @@ closed**:
 - While `NAURO_CHAT_ID`, `NAURO_BOT_TOKEN` or `GH_ASSIGN_PAT` is empty, an authenticated
   update is answered `200 {"ok": false, "error": "config"}` and nothing is done. An update
   from any chat other than `NAURO_CHAT_ID` changes nothing.
+
+### Redelivered updates
+
+Telegram sends an update again when the webhook answers late or not at all, for example
+after a cold start or a slow GitHub call. Each update is therefore handled **at most once**:
+
+- An authenticated update without an integer `update_id` gets **400**.
+- Before handling, the bot inserts the `update_id` into the `telegramupdates` table in the
+  Function App's storage account. Azure rejects a second insert of the same row, so the
+  first delivery wins even across instances. A redelivery is answered
+  `200 {"ok": true, "action": "duplicate", "update_id": N}` and changes nothing.
+- The table is created on first use. Rows are about 100 bytes each and are never pruned.
+- If the store has no usable account key or does not answer, the error is logged and the
+  update is handled anyway: a repeat is a smaller harm than losing the owner's tap.
 
 ## Deploy
 

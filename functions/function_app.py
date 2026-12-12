@@ -7,7 +7,7 @@ status queries, trigger a plan run — slot in as new branches in ``handlers.han
 import hmac
 import json
 import logging
-from typing import Any
+from typing import Any, Optional
 
 import azure.functions as func
 import httpx
@@ -16,6 +16,7 @@ import config
 from github_ops import GitHub
 from handlers import handle_update
 from telegram import Telegram
+from update_store import UpdateStore, UpdateStoreError, parse_connection_string
 
 app = func.FunctionApp()
 log = logging.getLogger("naurobot")
@@ -46,6 +47,32 @@ def _secret_matches(req: func.HttpRequest) -> bool:
     return hmac.compare_digest(sent.encode(), config.WEBHOOK_SECRET.encode())
 
 
+def _update_id(update: Any) -> Optional[int]:
+    """The update's integer ``update_id``; None when absent or not an integer."""
+    value = update.get("update_id") if isinstance(update, dict) else None
+    # bool is an int subclass, and a JSON ``true`` is no update id.
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+async def _first_delivery(update_id: int, client: httpx.AsyncClient) -> bool:
+    """False only when the store confirms ``update_id`` was handled before.
+
+    Fails open: when the store is unconfigured or unreachable the update is processed, as
+    it was before deduplication existed. Dropping it instead would silently lose an owner's
+    tap; a repeat is the smaller harm, and the error is logged.
+    """
+    account = parse_connection_string(config.UPDATE_STORE_CONNECTION)
+    if account is None:
+        log.error("UPDATE_STORE_CONNECTION has no usable account key; update %s not deduplicated",
+                  update_id)
+        return True
+    try:
+        return await UpdateStore(account, client).claim(update_id)
+    except UpdateStoreError as exc:
+        log.error("update store unavailable (%s); update %s not deduplicated", exc, update_id)
+        return True
+
+
 @app.route(route="telegram", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
 async def telegram_webhook(req: func.HttpRequest) -> func.HttpResponse:
     """Receive a Telegram update and drive the idea feedback loop.
@@ -61,6 +88,10 @@ async def telegram_webhook(req: func.HttpRequest) -> func.HttpResponse:
     except ValueError:
         return _json_response({"ok": False}, status_code=400)
 
+    update_id = _update_id(update)
+    if update_id is None:
+        return _json_response({"ok": False, "error": "no_update_id"}, status_code=400)
+
     missing = config.missing_settings()
     if missing:
         log.error("nauroBot not configured (missing %s); update not processed", ", ".join(missing))
@@ -68,6 +99,10 @@ async def telegram_webhook(req: func.HttpRequest) -> func.HttpResponse:
         return _json_response({"ok": False, "error": "config"})
 
     async with httpx.AsyncClient(timeout=20) as client:
+        # Telegram redelivers an update it thinks went unanswered; apply each one once.
+        if not await _first_delivery(update_id, client):
+            log.info("update %s already handled; ignoring the redelivery", update_id)
+            return _json_response({"ok": True, "action": "duplicate", "update_id": update_id})
         tg = Telegram(config.BOT_TOKEN, client)
         gh = GitHub(config.GITHUB_TOKEN, config.GITHUB_OWNER, client)
         try:

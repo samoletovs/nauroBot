@@ -35,16 +35,23 @@ Turn a phone tap into lab action, and turn a decline into learning.
   Copilot assign.
 - `functions/telegram.py` — minimal async Telegram Bot API client.
 - `functions/config.py` — env-driven config (all secrets are Function App settings).
+- `functions/update_store.py` — Azure Table record of handled Telegram `update_id`s
+  (Shared Key REST over httpx), so a redelivered update is applied once.
 
 **The GitHub issue is the shared bus.** nauroBot and the CI-only autoRefine job both speak
-GitHub issues, so neither needs access to the other's storage. There is no database.
+GitHub issues, so neither needs access to the other's storage. There is no database; the
+only app data is the `telegramupdates` table of handled update ids in the Function App's
+own storage account.
 
 ## Conventions
 
 - Python: type hints, `logging` (never `print`), imports ordered stdlib → third-party → local.
 - The webhook always returns **200** for an authenticated update — a non-200 makes Telegram
   retry-storm on a handler bug. Only a missing or wrong secret header (403) and a body that
-  is not JSON (400) get another status.
+  is not JSON or has no integer `update_id` (400) get another status.
+- Each `update_id` is handled **at most once**: it is claimed in the update store before
+  `handle_update` runs, and a redelivery is answered `{"action": "duplicate"}`. If the store
+  is unavailable the update is still handled (fail open, logged).
 - Auth is the **secret-token header** (Telegram can't send a Function key), compared in
   constant time. Only the allow-listed `NAURO_CHAT_ID` is honoured. Both settings are
   required and the webhook **fails closed** without them: no secret → every request is
