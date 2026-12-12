@@ -42,7 +42,8 @@ Pop-Location
 
 Write-Host ""
 Write-Host "== Next: one-time secrets + webhook registration ==" -ForegroundColor Yellow
-Write-Host "1. Set the secret app settings (values NOT in Bicep):"
+Write-Host "1. Set the secret app settings (values NOT in Bicep). TELEGRAM_WEBHOOK_SECRET and"
+Write-Host "   NAURO_CHAT_ID are required: the webhook refuses every update until both are set."
 Write-Host "   az functionapp config appsettings set -g $ResourceGroup -n $funcApp --settings ``"
 Write-Host '     NAURO_BOT_TOKEN=<ops bot token>  TELEGRAM_WEBHOOK_SECRET=<random secret> `'
 Write-Host '     GH_ASSIGN_PAT=<user PAT, repo scope>  NAURO_CHAT_ID=<your chat id>'

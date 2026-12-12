@@ -4,8 +4,10 @@ One always-on HTTP endpoint that Telegram POSTs updates to. Today it drives the 
 feedback loop (approve/decline autoRefine proposals); new scenarios — approve deploys,
 status queries, trigger a plan run — slot in as new branches in ``handlers.handle_update``.
 """
+import hmac
 import json
 import logging
+from typing import Any
 
 import azure.functions as func
 import httpx
@@ -23,6 +25,26 @@ log = logging.getLogger("naurobot")
 # No request detail here is worth a leaked credential.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
+SECRET_HEADER = "X-Telegram-Bot-Api-Secret-Token"
+
+
+def _json_response(body: dict[str, Any], status_code: int = 200) -> func.HttpResponse:
+    return func.HttpResponse(json.dumps(body), mimetype="application/json", status_code=status_code)
+
+
+def _secret_matches(req: func.HttpRequest) -> bool:
+    """True only when a secret is configured and the request carries exactly that secret.
+
+    An unset secret refuses every request: a missing app setting must not open an anonymous
+    endpoint that changes GitHub. The comparison takes constant time, so response timing
+    does not reveal how much of a guess was right.
+    """
+    if not config.WEBHOOK_SECRET:
+        log.error("TELEGRAM_WEBHOOK_SECRET is not set; refusing every request")
+        return False
+    sent = req.headers.get(SECRET_HEADER, "")
+    return hmac.compare_digest(sent.encode(), config.WEBHOOK_SECRET.encode())
+
 
 @app.route(route="telegram", methods=["POST"], auth_level=func.AuthLevel.ANONYMOUS)
 async def telegram_webhook(req: func.HttpRequest) -> func.HttpResponse:
@@ -31,19 +53,19 @@ async def telegram_webhook(req: func.HttpRequest) -> func.HttpResponse:
     Telegram can't send a Function key, so we authenticate via the secret token registered
     at setWebhook time (echoed in the ``X-Telegram-Bot-Api-Secret-Token`` header).
     """
-    if config.WEBHOOK_SECRET:
-        if req.headers.get("X-Telegram-Bot-Api-Secret-Token", "") != config.WEBHOOK_SECRET:
-            return func.HttpResponse("forbidden", status_code=403)
+    if not _secret_matches(req):
+        return func.HttpResponse("forbidden", status_code=403)
 
     try:
         update = req.get_json()
     except ValueError:
-        return func.HttpResponse('{"ok":false}', mimetype="application/json", status_code=400)
+        return _json_response({"ok": False}, status_code=400)
 
-    if not config.BOT_TOKEN or not config.GITHUB_TOKEN:
-        log.error("nauroBot not configured (missing NAURO_BOT_TOKEN or GH_ASSIGN_PAT)")
+    missing = config.missing_settings()
+    if missing:
+        log.error("nauroBot not configured (missing %s); update not processed", ", ".join(missing))
         # 200 so Telegram doesn't retry a config problem it can't fix.
-        return func.HttpResponse('{"ok":false}', mimetype="application/json", status_code=200)
+        return _json_response({"ok": False, "error": "config"})
 
     async with httpx.AsyncClient(timeout=20) as client:
         tg = Telegram(config.BOT_TOKEN, client)
@@ -55,7 +77,7 @@ async def telegram_webhook(req: func.HttpRequest) -> func.HttpResponse:
             result = {"ok": False, "error": "exception"}
 
     # Always 200 — a non-200 makes Telegram retry-storm on a handler bug.
-    return func.HttpResponse(json.dumps(result), mimetype="application/json", status_code=200)
+    return _json_response(result)
 
 
 @app.timer_trigger(schedule="0 */5 * * * *", arg_name="timer", run_on_startup=True)

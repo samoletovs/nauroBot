@@ -10,7 +10,7 @@ param location string = 'northeurope'
 @secure()
 param botToken string = ''
 
-@description('Secret token registered with Telegram setWebhook; verified on every request')
+@description('Secret token registered with Telegram setWebhook; verified on every request. Required: while it is empty the webhook refuses every request')
 @secure()
 param webhookSecret string = ''
 
@@ -18,7 +18,7 @@ param webhookSecret string = ''
 @secure()
 param githubPat string = ''
 
-@description('Telegram chat id allowed to drive the bot (empty = allow any)')
+@description('Telegram chat id allowed to drive the bot. Required: while it is empty no update is processed')
 param allowedChatId string = ''
 
 @description('GitHub owner for NauroLabs project repos')

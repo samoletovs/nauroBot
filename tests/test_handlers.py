@@ -97,11 +97,20 @@ class HandleCallbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["action"], "ignored")
         self.gh.add_labels.assert_not_awaited()
 
-    async def test_any_chat_allowed_when_no_allowlist(self):
-        result = await handle_update(
-            _callback_update("arf:era:12:y", chat_id=123), self.tg, self.gh, ""
-        )
-        self.assertEqual(result["action"], "approved")
+    async def test_every_chat_denied_when_no_allowlist(self):
+        # An empty NAURO_CHAT_ID is a missing setting, not "allow any chat".
+        updates = {
+            "callback": _callback_update("arf:era:12:y", chat_id=123),
+            "reply": {"message": {
+                "chat": {"id": 123}, "text": "reason",
+                "reply_to_message": {"text": "idea\narf:era:12"},
+            }},
+        }
+        for kind, update in updates.items():
+            with self.subTest(kind=kind):
+                result = await handle_update(update, self.tg, self.gh, "")
+                self.assertEqual(result, {"ok": False, "error": "unauthorised"})
+        self.assertEqual(self.gh.mock_calls, [])
 
 
 class HandleReplyTests(unittest.IsolatedAsyncioTestCase):
@@ -529,8 +538,7 @@ class EvaluateCommandTests(unittest.IsolatedAsyncioTestCase):
         self.tg.send_message.assert_not_awaited()
 
     async def test_is_off_for_every_chat_without_an_allow_list(self):
-        # Card actions allow any chat when NAURO_CHAT_ID is empty, because they need a card
-        # the bot posted. A command needs no card, so /evaluate stays closed instead.
+        # /evaluate writes to another repo, so an empty NAURO_CHAT_ID must refuse it.
         result = await handle_update(
             _evaluate_update(f"/evaluate {SS_AD}", chat_id=123), self.tg, self.gh, "",
             kiosk_repo="samoletovs/kiosk",
