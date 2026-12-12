@@ -66,8 +66,15 @@ def _parse_pr_callback(data: str) -> Optional[tuple[str, int, str]]:
 
 
 def _authorised(chat_id: Any, allowed_chat: str) -> bool:
-    """True when no allow-list is configured, or the chat matches it."""
-    return not allowed_chat or str(chat_id) == str(allowed_chat)
+    """True only when an allow-list is configured and the chat matches it.
+
+    An empty allow-list denies every chat: these handlers change GitHub, so a missing
+    ``NAURO_CHAT_ID`` must not open them to anyone who finds the bot.
+    """
+    if not allowed_chat:
+        log.warning("NAURO_CHAT_ID is not set; refusing every chat")
+        return False
+    return chat_id is not None and str(chat_id) == str(allowed_chat)
 
 
 async def _approve(
@@ -313,11 +320,6 @@ async def _handle_evaluate(
     what matched is logged. Only the kinds of data found are named, in the log and reply.
     """
     chat_id = (message.get("chat") or {}).get("id")
-    # A card action needs a card the bot posted, but any chat can send a command, and this
-    # one writes to another repo. So it needs an allow-list: an empty one is not "any chat".
-    if not allowed_chat:
-        log.warning("evaluate refused: NAURO_CHAT_ID is not set, so /evaluate is off")
-        return {"ok": False, "error": "unauthorised"}
     if not _authorised(chat_id, allowed_chat):
         return {"ok": False, "error": "unauthorised"}
     message_id = message.get("message_id")

@@ -56,8 +56,7 @@ and its queue is GitHub issues. `/evaluate` adds a free-text idea to that queue 
   Seller contacts belong in the private vault. Dates, year ranges and amounts with comma
   separators do not trigger it.
 - `/evaluate` with no idea or link replies with the usage line. It works only from
-  `NAURO_CHAT_ID`, and is **off while that setting is empty**: card actions need a card the
-  bot posted, but any chat can send a command.
+  `NAURO_CHAT_ID`, like every other action.
 
 ## How it works
 
@@ -112,11 +111,21 @@ All config is Function App settings (see [.env.example](.env.example)):
 | Setting | Purpose |
 |---|---|
 | `NAURO_BOT_TOKEN` | Ops bot token (shared with autoRefine) |
-| `TELEGRAM_WEBHOOK_SECRET` | Secret token verified on every request |
+| `TELEGRAM_WEBHOOK_SECRET` | **Required.** The `secret_token` registered with `setWebhook`, verified on every request |
 | `GH_ASSIGN_PAT` | User PAT (`repo` scope) — labels/closes issues + assigns Copilot, and opens `/evaluate` issues (needs Issues: write on `KIOSK_REPO`) |
-| `NAURO_CHAT_ID` | The only chat allowed to drive the bot |
+| `NAURO_CHAT_ID` | **Required.** The only chat allowed to drive the bot |
 | `NAURO_GITHUB_OWNER` | `samoletovs` |
 | `KIOSK_REPO` | Optional. `owner/name` that receives `/evaluate` issues. Default `samoletovs/kiosk` |
+
+The webhook is anonymous, because Telegram cannot send a Function key, so it **fails
+closed**:
+
+- Every request must carry the `X-Telegram-Bot-Api-Secret-Token` header with exactly the
+  value of `TELEGRAM_WEBHOOK_SECRET` (compared in constant time). Otherwise it gets
+  **403**. While `TELEGRAM_WEBHOOK_SECRET` is empty, every request gets 403.
+- While `NAURO_CHAT_ID`, `NAURO_BOT_TOKEN` or `GH_ASSIGN_PAT` is empty, an authenticated
+  update is answered `200 {"ok": false, "error": "config"}` and nothing is done. An update
+  from any chat other than `NAURO_CHAT_ID` changes nothing.
 
 ## Deploy
 
