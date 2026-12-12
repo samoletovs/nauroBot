@@ -29,6 +29,13 @@ GITHUB_TOKEN: str = os.getenv("GH_ASSIGN_PAT", "")
 # Owner for all NauroLabs project repos.
 GITHUB_OWNER: str = os.getenv("NAURO_GITHUB_OWNER", "samoletovs")
 
+# Storage connection string for the table of handled update ids (see ``update_store.py``).
+# Optional: defaults to the Function App's own storage account. Without a usable key the
+# bot still answers, but a redelivered update is processed again.
+UPDATE_STORE_CONNECTION: str = (
+    os.getenv("UPDATE_STORE_CONNECTION") or os.getenv("AzureWebJobsStorage", "")
+).strip()
+
 # ``owner/name`` of the repo where ``/evaluate`` opens "Evaluate" issues for the kiosk
 # queue. Checked where it is used: a value that is not a repo slug fails the command
 # closed, with an error in the log, and leaves every other flow running.
