@@ -2,6 +2,12 @@
 
 > Project-specific instructions for AI coding agents (Copilot, Codex, Claude Code).
 
+## Diagram maintenance
+
+Update the [solution flow](README.md#how-it-works) in the same PR when a depicted
+trigger, decision, handoff, store or outcome changes. Check its source links and
+preview the diagram. An internal refactor that changes neither needs no redraw.
+
 ## Project
 
 nauroBot is the **interactive backend for the NauroLabs ops bot** — an always-on Azure

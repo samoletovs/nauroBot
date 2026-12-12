@@ -61,16 +61,20 @@ and its queue is GitHub issues. `/evaluate` adds a free-text idea to that queue 
 
 ## How it works
 
+An idea card is a decision about starting work, not permission to merge a PR.
+When a chat restriction is configured it checks the responding chat, not the
+individual who tapped the button.
+
+```mermaid
+flowchart TD
+    Issue["Idea filed and approval card sent"] --> Chat["Receive a Telegram card action"]
+    Chat --> Gate{"Accepted idea-card action"}
+    Gate -->|Build| Accept["Approve the issue and request Copilot assignment"]
+    Gate -->|Park| Park["Keep the issue open without starting a build"]
+    Gate -->|Decline| Close["Close the idea; a reply can record why"]
 ```
-autoRefine (CI)                 nauroBot (Function)              GitHub
-──────────────                  ───────────────────              ──────
-propose idea ──▶ file issue ──▶                          ──▶ issue: needs-approval
-send Telegram card ──────────▶  (owner taps 👍 / 👎)
-                                POST /api/telegram
-                                ├─ 👍 relabel + assign Copilot ─▶ issue: approved + agent
-                                └─ 👎 close + label ────────────▶ issue: declined (+ reason)
-next run: read declined reasons ◀──────────────────────────────  (reason-aware ideation)
-```
+
+Follow the [webhook](functions/function_app.py) and [decision handlers](functions/handlers.py).
 
 ## Stack
 
